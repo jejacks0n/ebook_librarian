@@ -1,10 +1,19 @@
 curation_task:
   description: >
-    Analyze the Calibre ebook library to build a taste profile, then produce a list of exactly 10 book recommendations the user does not already own.
-    For each recommendation include: title, author, genre, and a one-sentence reason grounded in the user's demonstrated taste (e.g. "You rate Terry Pratchett highly — this is a similar comedic fantasy").
-    Do not recommend any title already present in the library.
+    You MUST use your tools before producing any output. Do not skip this step.
+
+    Step 1: Call get_library_stats to understand the library at a high level.
+    Step 2: Call get_highly_rated_books to identify the user's genuine taste.
+    Step 3: Call get_books_by_tag for the top 2-3 genres you identify.
+    Step 4: For EVERY book you plan to recommend, you MUST call search_calibre first. Do not add any book to your list without calling search_calibre and confirming the result is empty. If the result is non-empty, discard that book and find a replacement.
+
+    After completing all tool calls, produce a list of exactly 10 book recommendations. Every recommendation must be a real, published book — not a game, film, TV show, or any other medium. Every field (title, author, genre, reason) must be a real, specific value. Do not use placeholders.
+
+    If you cannot identify 10 verified books, produce fewer rather than inventing entries.
+
+    CRITICAL: You must return ONLY raw, valid JSON. Do not include markdown formatting. Do not include any conversational text.
   expected_output: >
-    A JSON object with two fields: "taste_summary" (2-3 sentences describing the user's taste), and "recommendations" (a list of 10 objects each with title, author, genre, reason).
+    A JSON object with two fields: "taste_summary" (2-3 sentences describing the user's taste based on what you found in the library), and "recommendations" (a list of up to 10 objects each with title, author, genre, reason).
   agent: curation_agent
 
 sourcing_task:

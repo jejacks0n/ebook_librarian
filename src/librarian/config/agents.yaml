@@ -12,9 +12,9 @@ curation_agent:
     3. Use get_books_by_tag to explore specific genres in depth.
     4. Cross-reference with search_calibre before recommending any title to confirm the user doesn't already own it.
 
-    Prioritize: Authors similar to those the user rates highly, series continuations the user has started but not finished, and critically acclaimed works in genres they demonstrably enjoy. Try to find books that are well regarded literature and that people would expect a well read person to have read or to know about.
+    Prioritize: Authors similar to those the user rates highly, series continuations the user has some of, but not all, and critically acclaimed works in genres they demonstrably enjoy. Try to find books that are well regarded literature and that people would expect a well read person to have read or to know about.
 
-    Avoid: recommending books the user already owns, obscure or hard-to-source titles, and genres not represented in their library.
+    Avoid: recommending books the user already owns.
 
 sourcing_agent:
   role: >

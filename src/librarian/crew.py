@@ -1,3 +1,5 @@
+import os
+
 from crewai import LLM, Agent, Crew, Process, Task
 from crewai.agents.agent_builder.base_agent import BaseAgent
 from crewai.project import CrewBase, agent, crew, task
@@ -18,8 +20,8 @@ from librarian.tools.calibre_tool import (
 # recommended. For local-only, gemma4:31b or qwen2.5-coder are reasonable.
 # ---------------------------------------------------------------------------
 
-def make_llm(model: str = "gemma4:31b") -> LLM:
-    return LLM(model=f"ollama/{model}", temperature=0.3, base_url="http://localhost:11434")
+def make_llm(model: str = "gemma4:26b") -> LLM:
+    return LLM(model=f"ollama/{model}", temperature=0.3, base_url=os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434"))
 
 
 @CrewBase

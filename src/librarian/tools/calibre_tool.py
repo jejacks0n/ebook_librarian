@@ -1,18 +1,43 @@
 import json
+import os
 import sqlite3
 from contextlib import contextmanager
+from datetime import datetime
 from pathlib import Path
 
 from crewai.tools import tool
 
-ROOT_PATH = "/Users/jejacks0n/Library/CloudStorage/GoogleDrive-jejacks0n@gmail.com/My Drive/Media/EBooks"
-DB_PATH = Path(ROOT_PATH) / "metadata.db"
+# ---------------------------------------------------------------------------
+# Tool call log — populated during a run, read by main.py after kickoff.
+# Call reset_log() before each run and get_log() after.
+# ---------------------------------------------------------------------------
+
+_call_log: list[dict] = []
+
+
+def reset_log() -> None:
+    _call_log.clear()
+
+
+def get_log() -> list[dict]:
+    return list(_call_log)
+
+
+def _log_call(tool_name: str, input_data: dict, output: str) -> None:
+    _call_log.append({
+        "timestamp": datetime.now().isoformat(),
+        "type": "tool_call",
+        "tool": tool_name,
+        "input": input_data,
+        "output": output,
+    })
 
 
 @contextmanager
 def _ro_connection():
     """Opens a read-only connection to the Calibre metadata database."""
-    conn = sqlite3.connect(f"file:{DB_PATH}?mode=ro", uri=True)
+    db_path = Path(os.environ["EBOOKS_ROOT"]) / "metadata.db"
+    conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
     conn.row_factory = sqlite3.Row
     try:
         yield conn
@@ -22,9 +47,7 @@ def _ro_connection():
 
 @tool("Search Calibre Library")
 def search_calibre(query: str) -> str:
-    """Search the Calibre ebook library by title or author name. Returns matching
-    books with their ratings, tags, and series info. Use this to check if a
-    specific book or author is already in the library."""
+    """Search the Calibre ebook library by title or author name. Returns matching books with their ratings, tags, and series info. Use this to check if a specific book title is already in the library. An empty result means the book is safe to recommend. A non-empty result means the book is already owned — discard it and find a different title."""
     try:
         with _ro_connection() as conn:
             sql = """
@@ -51,7 +74,9 @@ def search_calibre(query: str) -> str:
             """
             term = f"%{query}%"
             rows = conn.execute(sql, (term, term)).fetchall()
-            return json.dumps([dict(row) for row in rows], indent=2)
+            result = json.dumps([dict(row) for row in rows], indent=2)
+            _log_call("Search Calibre Library", {"query": query}, result)
+            return result
     except sqlite3.OperationalError as e:
         return f"Error accessing database: {e}"
 
@@ -91,7 +116,7 @@ def get_library_stats() -> str:
                 LIMIT 10
             """).fetchall()
 
-            return json.dumps({
+            result = json.dumps({
                 "total_books": total,
                 "rating_distribution": {
                     f"{row['rating'] // 2}_stars": row["count"]
@@ -100,6 +125,8 @@ def get_library_stats() -> str:
                 "top_tags": [dict(row) for row in top_tags],
                 "top_authors": [dict(row) for row in top_authors],
             }, indent=2)
+            _log_call("Get Library Statistics", {}, result)
+            return result
     except sqlite3.OperationalError as e:
         return f"Error accessing database: {e}"
 
@@ -131,7 +158,9 @@ def get_highly_rated_books(min_stars: int = 4) -> str:
             ORDER BY r.rating DESC, b.author_sort
             """
             rows = conn.execute(sql, (min_rating,)).fetchall()
-            return json.dumps([dict(row) for row in rows], indent=2)
+            result = json.dumps([dict(row) for row in rows], indent=2)
+            _log_call("Get Highly Rated Books", {"min_stars": min_stars}, result)
+            return result
     except sqlite3.OperationalError as e:
         return f"Error accessing database: {e}"
 
@@ -162,9 +191,25 @@ def get_books_by_tag(tag: str) -> str:
             ORDER BY stars DESC NULLS LAST, b.author_sort
             """
             rows = conn.execute(sql, (f"%{tag}%",)).fetchall()
-            return json.dumps([dict(row) for row in rows], indent=2)
+            result = json.dumps([dict(row) for row in rows], indent=2)
+            _log_call("Get Books By Tag", {"tag": tag}, result)
+            return result
     except sqlite3.OperationalError as e:
         return f"Error accessing database: {e}"
+
+
+def is_in_library(title: str) -> bool:
+    """Returns True if a book with a matching title is already in the library.
+    Used as a post-run safety check — not a CrewAI tool."""
+    try:
+        with _ro_connection() as conn:
+            row = conn.execute(
+                "SELECT id FROM books WHERE title LIKE ? LIMIT 1",
+                (f"%{title}%",),
+            ).fetchone()
+            return row is not None
+    except sqlite3.OperationalError:
+        return False
 
 
 if __name__ == "__main__":

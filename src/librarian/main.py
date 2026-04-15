@@ -2,11 +2,11 @@
 """
 The Librarian — entry points for the CrewAI CLI and launch configurations.
 
-    crewai run          →  full pipeline
-    crewai run curate   →  curation only (prompt tuning)
-    crewai replay       →  replay from a specific task ID
-    crewai train        →  train the crew
-    crewai test         →  test and evaluate the crew
+    curate     →  curation only (prompt tuning)
+    run_crew   →  full pipeline
+    train      →  train the crew
+    replay     →  replay from a specific task ID
+    test       →  test and evaluate the crew
 """
 
 import json
@@ -15,39 +15,13 @@ import warnings
 from datetime import datetime
 from pathlib import Path
 
-warnings.filterwarnings("ignore", category=SyntaxWarning, module="pysbd")
+from dotenv import load_dotenv
 
 from librarian.crew import LibrarianCrew
+from librarian.tools.calibre_tool import get_log, is_in_library, reset_log
 
-
-def _make_step_callback(log_path: Path):
-    """Logs each agent step to a JSON file for post-run inspection."""
-    steps = []
-
-    def callback(step_output):
-        entry = {"timestamp": datetime.now().isoformat()}
-
-        # AgentAction (mid-run tool call)
-        if hasattr(step_output, "tool"):
-            entry.update({
-                "type": "action",
-                "agent": getattr(step_output, "agent", "unknown"),
-                "tool": step_output.tool,
-                "tool_input": getattr(step_output, "tool_input", None),
-                "output": str(getattr(step_output, "observation", "")),
-            })
-        # AgentFinish (final answer)
-        else:
-            entry.update({
-                "type": "finish",
-                "agent": getattr(step_output, "agent", "unknown"),
-                "output": str(getattr(step_output, "output", step_output)),
-            })
-
-        steps.append(entry)
-        log_path.write_text(json.dumps(steps, indent=2))
-
-    return callback
+warnings.filterwarnings("ignore", category=SyntaxWarning, module="pysbd")
+load_dotenv()
 
 
 def _log_path(prefix: str) -> Path:
@@ -56,34 +30,58 @@ def _log_path(prefix: str) -> Path:
     return log_dir / f"{prefix}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json"
 
 
+def _write_log(log_path: Path, result) -> None:
+    """Write tool calls + final output to the run log, sorted by timestamp."""
+    entries = list(get_log())
+    entries.append({
+        "timestamp": datetime.now().isoformat(),
+        "type": "finish",
+        "output": result.raw,
+    })
+    log_path.write_text(json.dumps(entries, indent=2))
+
+
 def run():
     """Run the full pipeline."""
+    reset_log()
     log_path = _log_path("run")
-    result = (
-        LibrarianCrew()
-        .crew()
-        .kickoff(inputs={}, callbacks={"step_callback": _make_step_callback(log_path)})
-    )
+    result = LibrarianCrew().crew().kickoff()
+    _write_log(log_path, result)
     print(f"\nFull step log: {log_path}")
     return result
 
 
 def curate():
     """Run just the curation step. Useful for tuning the agent prompt."""
+    reset_log()
     log_path = _log_path("curate")
-    librarian = LibrarianCrew()
-    crew = librarian.curate()
-    crew.step_callback = _make_step_callback(log_path)
-
-    result = crew.kickoff()
+    result = LibrarianCrew().curate().kickoff()
+    _write_log(log_path, result)
 
     output = result.tasks_output[0].pydantic
     if output:
         print(f"\n=== TASTE SUMMARY ===\n{output.taste_summary}")
-        print("\n=== RECOMMENDATIONS ===")
-        for i, rec in enumerate(output.recommendations, 1):
+
+        _PLACEHOLDERS = {"title", "author", "genre", "reason", "", " "}
+        good, bad = [], []
+        for rec in output.recommendations:
+            if rec.title.strip() in _PLACEHOLDERS or rec.author.strip() in _PLACEHOLDERS:
+                bad.append(("placeholder", rec))
+            elif is_in_library(rec.title):
+                bad.append(("already owned", rec))
+            else:
+                good.append(rec)
+
+        print(f"\n=== RECOMMENDATIONS ({len(good)} valid) ===")
+        for i, rec in enumerate(good, 1):
             print(f"{i:2}. {rec.author} — {rec.title} [{rec.genre}]")
             print(f"    {rec.reason}")
+
+        if bad:
+            print(f"\n=== REJECTED ({len(bad)} entries stripped) ===")
+            for reason, rec in bad:
+                print(f"    [{reason}] {rec.author} — {rec.title}")
+
     print(f"\nFull step log: {log_path}")
     return result
 
