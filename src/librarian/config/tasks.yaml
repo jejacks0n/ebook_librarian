@@ -1,0 +1,15 @@
+curation_task:
+  description: >
+    Analyze the Calibre ebook library to build a taste profile, then produce a list of exactly 10 book recommendations the user does not already own.
+    For each recommendation include: title, author, genre, and a one-sentence reason grounded in the user's demonstrated taste (e.g. "You rate Terry Pratchett highly — this is a similar comedic fantasy").
+    Do not recommend any title already present in the library.
+  expected_output: >
+    A JSON object with two fields: "taste_summary" (2-3 sentences describing the user's taste), and "recommendations" (a list of 10 objects each with title, author, genre, reason).
+  agent: curation_agent
+
+sourcing_task:
+  description: >
+    For each book in the curation output, search Jackett for a high-quality epub or mobi torrent. Prefer sources with more seeders. Skip any book where no clean ebook torrent can be found.
+  expected_output: >
+    A JSON object with "found" (list of torrent candidates with hash, source, format, size) and "not_found" (list of titles with no viable torrent).
+  agent: sourcing_agent

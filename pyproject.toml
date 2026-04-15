@@ -1,0 +1,24 @@
+[project]
+name = "librarian"
+version = "0.1.0"
+description = "The Librarian — autonomous ebook curation using CrewAI"
+authors = [{ name = "jejacks0n" }]
+requires-python = ">=3.10,<3.14"
+dependencies = [
+    "crewai[tools]==1.14.1",
+]
+
+[project.scripts]
+librarian = "librarian.main:run"
+run_crew = "librarian.main:run"
+curate = "librarian.main:curate"
+train = "librarian.main:train"
+replay = "librarian.main:replay"
+test = "librarian.main:test"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.crewai]
+type = "crew"
